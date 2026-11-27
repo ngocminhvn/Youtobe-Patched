@@ -9,6 +9,8 @@ import re
 import shutil
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -112,7 +114,17 @@ def request(op, url: str, referer: str | None = None):
     }
     if referer:
         headers["Referer"] = referer
-    return op.open(urllib.request.Request(url, headers=headers), timeout=60)
+    for attempt in range(3):
+        try:
+            return op.open(urllib.request.Request(url, headers=headers), timeout=60)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in {403, 408, 429, 500, 502, 503, 504} or attempt == 2:
+                raise
+            exc.close()
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+        time.sleep(15 * (2 ** attempt))
 
 
 def is_binary_response(resp, url: str) -> bool:

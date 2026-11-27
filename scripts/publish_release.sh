@@ -18,6 +18,9 @@ num="$(jq -er 'length' <<< "$EXPECTED_APPS_JSON")"
   { echo "Unexpected number of build artifacts: ${#infos[@]} (planned $num)" >&2; exit 3; }
 if (( ${#infos[@]} == 0 )); then
   echo "No verified APK artifact to publish. Failed apps will be retried on the next check."
+  if [[ "$RELEASE_MODE" == update_existing ]]; then
+    gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false
+  fi
   exit 0
 fi
 read_value() { sed -n "s/^${1}=//p" "$2" | head -n 1; }
@@ -53,7 +56,7 @@ if [[ "$RELEASE_MODE" == "new_release" ]]; then
     exit 3
   fi
   gh release create "$tag" "${apks[@]}" \
-    --repo "$GITHUB_REPOSITORY" --target main \
+    --repo "$GITHUB_REPOSITORY" --target main --prerelease --latest=false \
     --title "Youtobe Patched $EXPECTED_PATCHES_TAG" \
     --notes "Youtobe Patched Stable APKs. Upstream Morphe $EXPECTED_PATCHES_TAG. Missing apps will be added on a future check."
 else
@@ -83,7 +86,7 @@ notes="$(mktemp)"
   echo "# Youtobe Patched"
   echo
   echo "- Upstream patch engine: **Morphe $EXPECTED_PATCHES_TAG**"
-  echo "- Publication policy: **publish verified APKs; retry missing apps**"
+  echo "- Publication policy: **Latest only after both verified Stable APKs are available**"
   echo
   echo "## YouTube"
   youtube_assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -E '^YouTube-[0-9]' || true)"
@@ -101,7 +104,25 @@ notes="$(mktemp)"
     echo "- No verified APK published yet; the next Stable check will retry this app."
   fi
 } > "$notes"
-gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
+release_json="$(mktemp)"
+gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets,tagName > "$release_json"
+if python3 - "$release_json" "$EXPECTED_TARGETS_JSON" "$EXPECTED_PATCHES_TAG" <<'PY'
+import json, sys
+sys.path.insert(0, "scripts")
+from asset_naming import current_asset
+assets = json.load(open(sys.argv[1]))["assets"]
+targets = json.loads(sys.argv[2])
+patch = sys.argv[3].removeprefix("v")
+sys.exit(0 if all(any(current_asset(a["name"], app, ver, patch) for a in assets)
+                  for app, ver in targets.items()) else 1)
+PY
+then
+  flags=(--prerelease=false --latest)
+else
+  flags=(--prerelease --latest=false)
+fi
+rm -f "$release_json"
+gh release edit "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
   --title "Youtobe Patched $EXPECTED_PATCHES_TAG" --notes-file "$notes"
 rm -f "$notes"
 echo "Published ${#apks[@]} Youtobe Patched APK(s) to $tag; mode=$RELEASE_MODE"

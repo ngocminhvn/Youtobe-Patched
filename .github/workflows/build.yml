@@ -6,6 +6,12 @@ on:
     # 09:13 GMT+7 = 02:13 UTC, once daily.
     - cron: '13 2 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'scripts/**'
+      - 'tests/**'
 
 permissions:
   contents: write
@@ -41,7 +47,8 @@ jobs:
 
   check:
     name: Check Youtobe Patched Stable updates
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: validate
+    if: ${{ always() && (needs.validate.result == 'success' || needs.validate.result == 'skipped') }}
     runs-on: ubuntu-latest
     outputs:
       should_build: ${{ steps.plan.outputs.should_build }}
@@ -63,6 +70,14 @@ jobs:
             --output /tmp/supported.md \
             --json-output /tmp/supported.json
           patches_tag="$(jq -er '.patchesTag' /tmp/supported.json)"
+          cp /tmp/supported.md SUPPORTED.md
+          if ! git diff --quiet -- SUPPORTED.md; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add SUPPORTED.md
+            git commit -m "docs: refresh Morphe Stable support ($patches_tag)"
+            git push origin HEAD:main || echo '::warning::Could not update SUPPORTED.md; will retry next check.'
+          fi
           release_tag="morphe-${patches_tag#v}"
           http_code="$(curl -sS --retry 3 -o /tmp/release.json -w '%{http_code}' \
             -H "Authorization: Bearer $GH_TOKEN" \
@@ -127,6 +142,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Restore verified original APK cache
+        uses: actions/cache/restore@v4
+        id: original-cache
+        with:
+          path: input/${{ matrix.app }}-original.apk
+          key: original-v1-${{ matrix.app }}-${{ steps.plan.outputs.target_version }}
       - name: Resolve and download source
         if: steps.plan.outputs.should_build == 'true'
         id: source
@@ -134,16 +155,46 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           SOURCE_URL: ${{ steps.plan.outputs.source_url }}
+          TARGET_VERSION: ${{ steps.plan.outputs.target_version }}
+          FALLBACK_URL: ${{ matrix.app == 'youtube' && vars.YOUTUBE_APK_FALLBACK || matrix.app == 'youtube-music' && vars.YOUTUBE_MUSIC_APK_FALLBACK || '' }}
         run: |
           set -euo pipefail
-          python3 scripts/fetch_source.py "$SOURCE_URL" \
-            --output-dir input \
-            --name "$APP-original" \
-            --require-standalone | tee source.env
-          cat source.env >> "$GITHUB_OUTPUT"
-          source source.env
-          sha256sum "$SOURCE_FILE"
-          ls -lh "$SOURCE_FILE"
+          sdk_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export PATH="$sdk_tools:$PATH"
+          apk="input/$APP-original.apk"
+          verify() {
+            python3 scripts/verify_original.py "$APP" "$TARGET_VERSION" "$apk"
+          }
+          if [[ -f "$apk" ]] && ! verify; then
+            rm -f "$apk"
+          fi
+          if [[ ! -f "$apk" ]]; then
+            urls=("$SOURCE_URL")
+            if [[ "$APP" == youtube-music && "$TARGET_VERSION" == 9.30.53 ]]; then
+              urls=("https://www.apkmirror.com/apk/google-inc/youtube-music/youtube-music-9-30-53-release/youtube-music-9-30-53-4-android-apk-download/" "${urls[@]}")
+            fi
+            fallback="$FALLBACK_URL"
+            if [[ -n "$fallback" ]]; then
+              fallback="${fallback//\{version\}/$TARGET_VERSION}"
+              [[ "$fallback" == https://* ]] || { echo 'Fallback must use HTTPS'; exit 2; }
+              urls+=("$fallback")
+            fi
+            for url in "${urls[@]}"; do
+              if python3 scripts/fetch_source.py "$url" --output-dir input --name "$APP-original" --require-standalone && verify; then
+                break
+              fi
+              rm -f "$apk"
+            done
+          fi
+          verify
+          printf 'SOURCE_FILE=%s\nSOURCE_FORMAT=apk\nSOURCE_SIZE=%s\n' "$(realpath "$apk")" "$(stat -c %s "$apk")" | tee source.env >> "$GITHUB_OUTPUT"
+          sha256sum "$apk"
+      - name: Save verified original APK cache
+        if: success() && steps.original-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: input/${{ matrix.app }}-original.apk
+          key: ${{ steps.original-cache.outputs.cache-primary-key }}
 
       - name: Build Youtobe Patched with upstream Morphe
         if: steps.plan.outputs.should_build == 'true'
