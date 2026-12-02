@@ -20,6 +20,8 @@ class RewriteUpdaterDex {
     static final String ENUM = "Lapp/morphe/extension/shared/patches/PatchesUpdateNoticePatch$UpdateNoticeType;";
     static final String UPDATE = "Lapp/youtobepatched/update/StableUpdate;";
     static final String ACTIVITY = "Landroid/app/Activity;";
+    static final String ABOUT = "Lapp/morphe/extension/shared/settings/preference/about/MorpheAboutPreference;";
+    static final List<String> ABOUT_ARGS = List.of("Landroid/content/Context;", "Landroid/os/Handler;", "Ljava/lang/Runnable;", "Landroid/app/ProgressDialog;");
 
     static DexBackedDexFile read(String file) throws Exception {
         try (var in = new BufferedInputStream(new FileInputStream(file))) {
@@ -39,16 +41,17 @@ class RewriteUpdaterDex {
 
     public static void main(String[] args) throws Exception {
         var dex = read(args[0]);
-        boolean hasHook = false, hasSettings = false;
+        boolean hasHook = false, hasSettings = false, hasAbout = false;
         for (ClassDef c : dex.getClasses()) {
             hasHook |= c.getType().equals(NOTICE);
             hasSettings |= c.getType().equals(SETTINGS);
+            hasAbout |= c.getType().equals(ABOUT);
         }
-        if (!hasHook && !hasSettings) return;
+        if (!hasHook && !hasSettings && !hasAbout) return;
         var pool = new DexPool(dex.getOpcodes());
-        int hooks = 0, defaults = 0;
+        int hooks = 0, defaults = 0, about = 0;
         for (ClassDef c : dex.getClasses()) {
-            if (!c.getType().equals(NOTICE) && !c.getType().equals(SETTINGS)) {
+            if (!c.getType().equals(NOTICE) && !c.getType().equals(SETTINGS) && !c.getType().equals(ABOUT)) {
                 pool.internClass(c); continue;
             }
             List<Method> methods = new ArrayList<>();
@@ -61,6 +64,15 @@ class RewriteUpdaterDex {
                         new ImmutableInstruction35c(Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0, ref),
                         new ImmutableInstruction10x(Opcode.RETURN_VOID)), List.of(), List.of());
                     methods.add(replace(m, body)); hooks++; continue;
+                }
+                if (c.getType().equals(ABOUT) && m.getName().equals("fetchLinksAndShowDialog")
+                        && m.getParameterTypes().stream().map(Object::toString).toList().equals(ABOUT_ARGS)
+                        && m.getReturnType().equals("V") && (m.getAccessFlags() & 8) == 0) {
+                    var ref = new ImmutableMethodReference(UPDATE, "openAbout", ABOUT_ARGS, "V");
+                    var body = new ImmutableMethodImplementation(5, List.of(
+                        new ImmutableInstruction35c(Opcode.INVOKE_STATIC, 4, 1, 2, 3, 4, 0, ref),
+                        new ImmutableInstruction10x(Opcode.RETURN_VOID)), List.of(), List.of());
+                    methods.add(replace(m, body)); about++; continue;
                 }
                 if (c.getType().equals(SETTINGS) && m.getName().equals("<clinit>")) {
                     var body = new MutableMethodImplementation(m.getImplementation());
@@ -89,8 +101,9 @@ class RewriteUpdaterDex {
             }
             pool.internClass(replaceClass(c, methods));
         }
-        if ((hasHook && hooks != 1) || (hasSettings && defaults != 1))
-            throw new IllegalStateException("Unexpected upstream update hooks/defaults: " + hooks + "/" + defaults);
+        if ((hasHook && hooks != 1) || (hasSettings && defaults != 1) || (hasAbout && about != 1))
+            throw new IllegalStateException("Unexpected upstream hooks/defaults/about: " + hooks + "/" + defaults + "/" + about);
+        if (hasAbout && !hasHook) throw new IllegalStateException("About and update runtime must share an extension");
         if (hasHook) for (ClassDef c : read(args[1]).getClasses()) pool.internClass(c);
         var store = new FileDataStore(new File(args[2]));
         try {
@@ -98,6 +111,6 @@ class RewriteUpdaterDex {
         } finally {
             store.close();
         }
-        System.out.println("hooks=" + hooks + " defaults=" + defaults);
+        System.out.println("hooks=" + hooks + " defaults=" + defaults + " about=" + about);
     }
 }

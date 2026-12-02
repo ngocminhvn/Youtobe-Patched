@@ -3,6 +3,13 @@ package app.youtobepatched.update;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.widget.*;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -29,14 +36,17 @@ public final class StableUpdate {
     private static final String REVISION = "@@REVISION@@";
     private static final long DAY = 86400000L;
     private static final AtomicBoolean RUNNING = new AtomicBoolean();
+    private static final Object FETCH_LOCK = new Object();
+    private static volatile long cachedAt;
+    private static volatile String[] cachedUpdate;
+    private static volatile boolean cachedKnown;
+    private static final String PREF_KEY = "morphe_patches_update_notice";
 
     public static void check(final Activity activity) {
         try {
             if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
             // Same preference key as Morphe's update-notice control.
-            String setting = activity.getSharedPreferences("morphe_prefs", 0)
-                    .getString("morphe_patches_update_notice", "STABLE");
-            if ("OFF".equalsIgnoreCase(setting)) return;
+            if (!autoEnabled(activity)) return;
             final SharedPreferences prefs = activity.getSharedPreferences("youtobe_update", 0);
             final long now = System.currentTimeMillis(), last = prefs.getLong("last_check", 0);
             if (now >= last && now - last < DAY) return;
@@ -45,12 +55,10 @@ public final class StableUpdate {
             new Thread(new Runnable() {
                 @Override public void run() {
                     try {
-                        JSONObject release;
-                        try { release = fetch(API); } catch (Exception ex) { release = fetch(FALLBACK); }
-                        final String[] info = findUpdate(release);
+                        final String[] info = refresh(false);
                         if (info == null) return;
                         activity.runOnUiThread(new Runnable() {
-                            @Override public void run() { show(activity, info); }
+                            @Override public void run() { if (autoEnabled(activity)) show(activity, info); }
                         });
                     } catch (Exception ex) {
                         Log.d("YoutobeUpdate", "Stable check unavailable", ex);
@@ -58,6 +66,163 @@ public final class StableUpdate {
                 }
             }, "YoutobeStableCheck").start();
         } catch (Exception ex) { Log.d("YoutobeUpdate", "Startup check unavailable", ex); }
+    }
+
+    private static boolean autoEnabled(Context context) {
+        return !"OFF".equalsIgnoreCase(context.getSharedPreferences("morphe_prefs", 0)
+                .getString(PREF_KEY, "STABLE"));
+    }
+
+    private static void setAutoEnabled(Context context, boolean enabled) {
+        // Update Morphe's in-memory setting as well as its persisted value.
+        try {
+            Class<?> shared = Class.forName("app.morphe.extension.shared.settings.SharedSettings");
+            Object setting = shared.getField("PATCHES_UPDATE_NOTICE").get(null);
+            Object current = setting.getClass().getMethod("get").invoke(setting);
+            @SuppressWarnings({"rawtypes", "unchecked"})
+            Object value = Enum.valueOf((Class) ((Enum<?>) current).getDeclaringClass(), enabled ? "STABLE" : "OFF");
+            setting.getClass().getMethod("save", Object.class).invoke(setting, value);
+        } catch (Exception ex) {
+            Log.d("YoutobeUpdate", "Could not synchronize Morphe setting", ex);
+        }
+        // Keep the same key even if upstream changes the settings implementation.
+        context.getSharedPreferences("morphe_prefs", 0).edit()
+                .putString(PREF_KEY, enabled ? "STABLE" : "OFF").apply();
+    }
+
+    private static String[] refresh(boolean manual) throws Exception {
+        synchronized (FETCH_LOCK) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            long maxAge = manual ? 60000L : DAY;
+            if (cachedKnown && now - cachedAt < maxAge) return cachedUpdate;
+            JSONObject release;
+            try { release = fetch(API); } catch (Exception ex) { release = fetch(FALLBACK); }
+            String[] result = findUpdate(release);
+            cachedUpdate = result;
+            cachedAt = android.os.SystemClock.elapsedRealtime();
+            cachedKnown = true;
+            return result;
+        }
+    }
+
+    public static void openAbout(Context context, Handler handler, Runnable pending, ProgressDialog progress) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (handler != null && pending != null) handler.removeCallbacks(pending);
+            if (progress != null && progress.isShowing()) progress.dismiss();
+            Activity activity = activityOf(context);
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            showAbout(context, activity);
+        });
+    }
+
+    private static Activity activityOf(Context context) {
+        while (context instanceof ContextWrapper) {
+            if (context instanceof Activity) return (Activity) context;
+            Context base = ((ContextWrapper) context).getBaseContext();
+            if (base == context) break;
+            context = base;
+        }
+        return null;
+    }
+
+    private static int dp(Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    private static TextView label(Context context, LinearLayout parent, String text, int sp, boolean centered) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextSize(sp);
+        view.setPadding(0, dp(context, 6), 0, dp(context, 6));
+        if (centered) view.setGravity(Gravity.CENTER);
+        parent.addView(view);
+        return view;
+    }
+
+    private static Button button(Context context, LinearLayout parent, String text, Runnable action) {
+        Button button = new Button(context);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setOnClickListener(v -> action.run());
+        parent.addView(button);
+        return button;
+    }
+
+    private static void openLink(Context context, String url) {
+        try { context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (Exception ex) { Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show(); }
+    }
+
+    private static void showAbout(Context context, Activity activity) {
+        ScrollView scroll = new ScrollView(context);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 16));
+        scroll.addView(content);
+        ImageView logo = new ImageView(context);
+        logo.setImageDrawable(context.getApplicationInfo().loadIcon(context.getPackageManager()));
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(context, 76), dp(context, 76));
+        logoParams.gravity = Gravity.CENTER;
+        content.addView(logo, logoParams);
+        label(context, content, "Youtobe Patched", 24, true);
+        label(context, content, "Powered by Morphe", 14, true);
+        label(context, content, APP.replace('-', ' ') + "  " + APP_VERSION, 17, false);
+        label(context, content, "Patch version  " + PATCH, 16, false);
+        label(context, content, "Build date  " + DATE.substring(0, 2) + "/" + DATE.substring(2, 4) + "/20" + DATE.substring(4), 16, false);
+        TextView status = label(context, content, "Check for Stable updates", 16, true);
+        Button download = new Button(context);
+        download.setText("Download update");
+        download.setAllCaps(false);
+        download.setVisibility(android.view.View.GONE);
+        content.addView(download);
+        Switch auto = new Switch(context);
+        auto.setText("Automatically check for updates");
+        auto.setChecked(autoEnabled(context));
+        auto.setPadding(0, dp(context, 12), 0, dp(context, 12));
+        auto.setOnCheckedChangeListener((v, checked) -> setAutoEnabled(context, checked));
+        content.addView(auto);
+        label(context, content, "When opening the app (at most once per day)", 13, false);
+        label(context, content, "Links", 19, true);
+        button(context, content, "GitHub", () -> openLink(context, ROOT));
+        button(context, content, "Latest Stable release", () -> openLink(context, ROOT + "/releases/latest"));
+        button(context, content, "Morphe — upstream project", () -> openLink(context, "https://github.com/MorpheApp/morphe-patches"));
+        button(context, content, "License and notices", () -> openLink(context, ROOT + "/blob/main/NOTICE"));
+        AlertDialog dialog = new AlertDialog.Builder(context).setView(scroll).setPositiveButton("Close", null).create();
+        Button check = new Button(context);
+        check.setText("Check for updates");
+        check.setAllCaps(false);
+        content.addView(check, content.indexOfChild(download));
+        java.util.function.Consumer<String[]> render = info -> {
+            if (!dialog.isShowing()) return;
+            status.setText(info == null ? "No newer compatible Stable release" :
+                    "Update available: " + info[0] + " / " + info[1]);
+            download.setVisibility(info == null ? android.view.View.GONE : android.view.View.VISIBLE);
+            if (info != null) download.setOnClickListener(v -> openLink(context, info[3]));
+        };
+        check.setOnClickListener(v -> {
+            check.setEnabled(false);
+            download.setVisibility(android.view.View.GONE);
+            status.setText("Checking…");
+            new Thread(() -> {
+                try {
+                    String[] info = refresh(true);
+                    activity.runOnUiThread(() -> { if (dialog.isShowing()) { render.accept(info); check.setEnabled(true); } });
+                } catch (Exception ex) {
+                    activity.runOnUiThread(() -> {
+                        if (dialog.isShowing()) {
+                            status.setText("Unable to check for updates");
+                            check.setEnabled(true);
+                        }
+                    });
+                }
+            }, "YoutobeManualCheck").start();
+        });
+        dialog.show();
+        if (cachedKnown && android.os.SystemClock.elapsedRealtime() - cachedAt < DAY) {
+            render.accept(cachedUpdate);
+        } else if (auto.isChecked()) {
+            check.performClick();
+        }
     }
 
     private static JSONObject fetch(String url) throws Exception {
@@ -94,21 +259,21 @@ public final class StableUpdate {
     }
 
     static String[] findUpdate(JSONObject release) throws Exception {
-        if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null;
+        if (release.optBoolean("draft") || release.optBoolean("prerelease")) throw new IllegalStateException("Not a Stable release");
         String tag = release.optString("tag_name");
-        if (!tag.matches("morphe-\\d+(?:\\.\\d+)+")) return null;
+        if (!tag.matches("morphe-\\d+(?:\\.\\d+)+")) throw new IllegalStateException("Invalid Stable tag");
         String patch = tag.substring(7);
         Pattern pattern = Pattern.compile("(YouTube|YouTube-Music)-(\\d+(?:\\.\\d+)+)-patch-"
                 + Pattern.quote(patch) + "-(\\d{6})\\.apk");
         JSONArray assets = release.getJSONArray("assets");
-        boolean yt = false, music = false;
+        int yt = 0, music = 0;
         String[] selected = null;
         for (int i = 0; i < assets.length(); i++) {
             JSONObject asset = assets.getJSONObject(i);
             String name = asset.optString("name");
             Matcher m = pattern.matcher(name);
             if (!m.matches() || !"uploaded".equals(asset.optString("state")) || asset.optLong("size") <= 0) continue;
-            if ("YouTube".equals(m.group(1))) yt = true; else music = true;
+            if ("YouTube".equals(m.group(1))) yt++; else music++;
             if (!APP.equals(m.group(1))) continue;
             String version = m.group(2), date = m.group(3), label = asset.optString("label");
             String revision = label.matches("build:\\d+\\.\\d+") ? label.substring(6) : "0.0";
@@ -119,10 +284,11 @@ public final class StableUpdate {
                 int day = dateOrder(date).compareTo(dateOrder(DATE));
                 if (day < 0 || (day == 0 && versionCompare(revision, REVISION) <= 0)) continue;
             }
-            if (selected != null) return null; // ambiguous asset list: fail closed
+            if (selected != null) throw new IllegalStateException("Ambiguous Stable assets");
             selected = new String[]{version, patch, date, ROOT + "/releases/download/" + tag + "/" + name};
         }
-        return yt && music ? selected : null;
+        if (yt != 1 || music != 1) throw new IllegalStateException("Incomplete or ambiguous Stable release");
+        return selected;
     }
 
     private static void show(final Activity activity, final String[] info) {

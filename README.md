@@ -36,7 +36,7 @@ The Play Store update-blocking patch is not effective when the app is installed 
 
 ## In-app Stable updates
 
-The existing patch update notice checks this project's GitHub Releases when the app opens (at most once every 24 hours per app). It checks only a complete Stable release and offers the matching APK, including rebuilds with the same app and patch versions. The update button opens the APK download; installation is manual. No background service, automatic download or MicroG is required. The existing update-notice setting can disable checks; Dev is treated as Stable only.
+The existing patch update notice checks this project's GitHub Releases when the app opens (at most once every 24 hours per app). It checks only a complete Stable release and offers the matching APK, including rebuilds with the same app and patch versions. The update button opens the APK download; installation is manual. No background service, automatic download or MicroG is required. The Youtobe Patched About page displays installed app/patch/build date, a manual check, an automatic-update switch, and project/upstream links. The new About screen uses English; other Morphe settings retain upstream translations. The existing update-notice setting shares the same preference; Dev is treated as Stable only.
 
 ## Release output
 

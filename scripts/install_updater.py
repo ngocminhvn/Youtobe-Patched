@@ -15,6 +15,12 @@ def run(*args):
     return subprocess.check_output([str(a) for a in args], text=True)
 
 
+def validate_extensions(patched):
+    required = {"extensions/shared.mpe", "extensions/shared-youtube.mpe"}
+    if set(patched) != required or any(counts != (1, 1, 1) for counts in patched.values()):
+        raise ValueError(f"Unexpected update/about extension layout: {patched}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("bundle", type=Path)
@@ -52,28 +58,31 @@ def main():
         run(tools / "d8", "--min-api", "26", "--lib", android, "--output", dexdir, jar)
         run("javac", "-cp", args.cli, "-d", work, HERE / "updater" / "RewriteUpdaterDex.java")
         cp = str(args.cli) + os.pathsep + str(work)
-        hooks = defaults = 0
+        patched = {}
         with zipfile.ZipFile(args.bundle) as original, zipfile.ZipFile(args.output, "w") as modified:
             modified.comment = original.comment
             for entry in original.infolist():
                 data = original.read(entry)
-                if data.startswith(b"dex\n") and (b"PatchesUpdateNoticePatch;" in data or b"SharedSettings;" in data):
+                if data.startswith(b"dex\n") and (b"PatchesUpdateNoticePatch;" in data or b"SharedSettings;" in data or b"MorpheAboutPreference;" in data):
                     input_dex, output_dex = work / "input.dex", work / "output.dex"
                     input_dex.write_bytes(data)
                     output_dex.unlink(missing_ok=True)
                     result = run("java", "-cp", cp, "RewriteUpdaterDex", input_dex, dexdir / "classes.dex", output_dex)
                     if output_dex.exists():
-                        match = re.search(r"hooks=(\d+) defaults=(\d+)", result)
+                        match = re.search(r"hooks=(\d+) defaults=(\d+) about=(\d+)", result)
                         if not match:
                             raise ValueError("Missing hook result")
-                        hooks += int(match[1])
-                        defaults += int(match[2])
+                        patched[entry.filename] = tuple(map(int, match.groups()))
                         data = output_dex.read_bytes()
                         print(entry.filename, result.strip())
                 modified.writestr(entry, data)
-        if hooks != 1 or defaults != 1:
+        # Both bundled extension variants contain the shared implementation in 2.4.0.
+        # Check each independently rather than treating the second copy as a duplicate error.
+        try:
+            validate_extensions(patched)
+        except ValueError:
             args.output.unlink(missing_ok=True)
-            raise ValueError(f"Expected one upstream startup hook/default, got {hooks}/{defaults}")
+            raise
 
 
 if __name__ == "__main__":
