@@ -118,6 +118,7 @@ public final class StableUpdate {
                 + "<span class=\"item-icon\"><svg viewBox=\"0 0 24 24\"><path d=\"M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z\"/></svg></span>"
                 + "<span class=\"item-text\"><span class=\"item-title\">ngocminhvn/Youtobe-Patched</span></span><span>&#8250;</span></a>"
                 + "<a id=\"yp-auto\" class=\"settings-item\" role=\"switch\" aria-checked=\"" + on + "\" href=\"" + TOGGLE + "\">"
+                + "<span class=\"item-icon\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4V1L8 5l4 4V6a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z\"/></svg></span>"
                 + "<span class=\"item-text\"><span class=\"item-title\">Automatically check for updates</span></span>"
                 + "<span class=\"item-icon\"><svg viewBox=\"0 0 44 26\" style=\"width:44px;height:26px\">"
                 + "<rect id=\"yp-track\" x=\"1\" y=\"1\" width=\"42\" height=\"24\" rx=\"12\" opacity=\"" + (on ? "1" : ".35") + "\"/>"

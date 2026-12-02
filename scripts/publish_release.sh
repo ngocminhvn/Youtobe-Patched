@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${GH_TOKEN:?No GitHub token}"
 : "${GITHUB_REPOSITORY:?No repository}"
 : "${EXPECTED_APPS_JSON:?Missing plan}"
@@ -112,10 +113,10 @@ notes="$(mktemp)"
 } > "$notes"
 release_json="$(mktemp)"
 gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$release_json"
-python3 scripts/release_revisions.py "$previous" "$release_json" "${infos[@]}" >> "$notes"
-if python3 - "$release_json" "$EXPECTED_TARGETS_JSON" "$EXPECTED_PATCHES_TAG" <<'PY'
+python3 "$SCRIPT_DIR/release_revisions.py" "$previous" "$release_json" "${infos[@]}" >> "$notes"
+if python3 - "$release_json" "$EXPECTED_TARGETS_JSON" "$EXPECTED_PATCHES_TAG" "$SCRIPT_DIR" <<'PY'
 import json, sys
-sys.path.insert(0, "scripts")
+sys.path.insert(0, sys.argv[4])
 from asset_naming import current_asset
 assets = json.load(open(sys.argv[1]))["assets"]
 targets = json.loads(sys.argv[2])

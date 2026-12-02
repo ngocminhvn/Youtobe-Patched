@@ -21,6 +21,8 @@ with open(os.environ["MOCK_GH_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps(args) + "\\n")
 if args[:2] == ["release", "view"] and "--json" in args:
     print("\\n".join(json.loads(os.environ["MOCK_ASSETS"])))
+elif args[:1] == ["api"] and "--method" not in args:
+    print(json.dumps({"body": "", "assets": [{"id": i + 1, "name": name, "label": ""} for i, name in enumerate(json.loads(os.environ["MOCK_ASSETS"]))]}))
 """
 
 
@@ -53,6 +55,7 @@ class PublishReleaseTests(unittest.TestCase):
                 f"APP_VERSION={versions[app]}\n"
                 "MORPHE_PATCHES_TAG=v2.3.0\n"
                 f"OUTPUT_APK={filename}\n"
+                "BUILD_REVISION=12345.1\n"
                 f"APK_SHA256={hashlib.sha256(content).hexdigest()}\n"
             )
             (package_dir / "build-info.env").write_text(info, encoding="utf-8")
@@ -80,6 +83,9 @@ class PublishReleaseTests(unittest.TestCase):
             deleted = [call[3] for call in calls if call[:2] == ["release", "delete-asset"]]
             uploaded = [call for call in calls if call[:2] == ["release", "upload"]]
             self.assertEqual(len(uploaded), 1)
+            self.assertFalse(any("#build:" in arg for arg in uploaded[0]))
+            edited = [call for call in calls if call[:2] == ["release", "edit"]]
+            self.assertIn("--latest", edited[0])
             return deleted, stale, untouched
 
     def test_updating_youtube_does_not_delete_music(self):
