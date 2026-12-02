@@ -34,6 +34,10 @@ See **[SUPPORTED.md](SUPPORTED.md)** for the complete stable + experimental comp
 For YouTube and YouTube Music, this keeps the stock Google Play Services sign-in path instead of redirecting to GmsCore.
 The Play Store update-blocking patch is not effective when the app is installed using root mounting; it can also cause app-specific issues. Existing release APKs are unchanged until rebuilt.
 
+## In-app Stable updates
+
+The existing patch update notice checks this project's GitHub Releases when the app opens (at most once every 24 hours per app). It checks only a complete Stable release and offers the matching APK, including rebuilds with the same app and patch versions. The update button opens the APK download; installation is manual. No background service, automatic download or MicroG is required. The existing update-notice setting can disable checks; Dev is treated as Stable only.
+
 ## Release output
 
 Each upstream Morphe patches version has one **Youtobe Patched Release** for YouTube and YouTube Music.

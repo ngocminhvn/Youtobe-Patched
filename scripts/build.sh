@@ -145,6 +145,15 @@ BRANDED_MPP="$WORK_DIR/tools/patches-branded.mpp"
 python3 "$ROOT_DIR/scripts/brand_settings.py" "$PATCHES_MPP" "$BRANDED_MPP"
 PATCHES_MPP="$BRANDED_MPP"
 
+# Use the same date/revision in the installed updater and the published asset.
+PATCH_VERSION="${PATCHES_TAG#v}"
+BUILD_DATE="$(TZ=Asia/Ho_Chi_Minh date +%d%m%y)"
+BUILD_REVISION="${GITHUB_RUN_ID:-0}.${GITHUB_RUN_ATTEMPT:-0}"
+UPDATER_MPP="$WORK_DIR/tools/patches-updater.mpp"
+python3 "$ROOT_DIR/scripts/install_updater.py" "$PATCHES_MPP" "$UPDATER_MPP" "$MORPHE_JAR" \
+  "$OUTPUT_NAME" "${EXPECTED_APP_VERSION:?Expected stable app version required}" "$PATCH_VERSION" "$BUILD_DATE" "$BUILD_REVISION"
+PATCHES_MPP="$UPDATER_MPP"
+
 python3 "$ROOT_DIR/scripts/update_supported.py" \
   --tag "$PATCHES_TAG" \
   --app "$APP" \
@@ -229,10 +238,7 @@ python3 "$ROOT_DIR/scripts/apk_sigblock.py" \
   --preserve-source-block \
   "$SOURCE_FILE" "$TEMP_OUTPUT"
 
-PATCH_VERSION="${PATCHES_TAG#v}"
-# Build date follows Vietnam local time: 09 October 2026 -> 091026.
-# The check workflow compares app/version/patch independently of this date.
-BUILD_DATE="$(TZ=Asia/Ho_Chi_Minh date +%d%m%y)"
+ # Build date and revision were embedded before patching.
 OUTPUT_BASENAME="${OUTPUT_NAME}-${VERSION}-patch-${PATCH_VERSION}-${BUILD_DATE}"
 
 FINAL_APK="$DIST_DIR/$OUTPUT_BASENAME.apk"
@@ -282,6 +288,7 @@ MIN_SDK=$MIN_SDK
 MORPHE_DESKTOP_TAG=$DESKTOP_TAG
 MORPHE_PATCHES_TAG=$PATCHES_TAG
 OUTPUT_APK=$(basename "$FINAL_APK")
+BUILD_REVISION=$BUILD_REVISION
 SOURCE_SHA256=$SOURCE_SHA256
 APK_SHA256=$APK_SHA256
 EOF

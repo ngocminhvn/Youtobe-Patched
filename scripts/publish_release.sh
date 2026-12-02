@@ -42,7 +42,12 @@ for info in "${infos[@]}"; do
   checksum="$(read_value APK_SHA256 "$info")"
   echo "$checksum  $apk" | sha256sum -c - >/dev/null ||
     { echo "APK hash mismatch $apk" >&2; exit 3; }
-  apks+=("$apk")
+  revision="$(read_value BUILD_REVISION "$info")"
+  if [[ "$revision" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    apks+=("$apk#build:$revision")
+  else
+    apks+=("$apk")
+  fi
 done
 for app in $(jq -r '.[]' <<< "$EXPECTED_APPS_JSON"); do
   [[ -n "${seen[$app]:-}" ]] ||
@@ -64,7 +69,10 @@ else
     app="$(read_value APP_KEY "$info")"
     apk="$(dirname "$info")/$(read_value OUTPUT_APK "$info")"
     keep="$(basename "$apk")"
-    gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
+    revision="$(read_value BUILD_REVISION "$info")"
+    upload="$apk"
+    if [[ "$revision" =~ ^[0-9]+\.[0-9]+$ ]]; then upload="$apk#build:$revision"; fi
+    gh release upload "$tag" "$upload" --repo "$GITHUB_REPOSITORY" --clobber
     mapfile -t names < <(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
       --json assets --jq '.assets[].name')
     for old in "${names[@]}"; do
