@@ -63,4 +63,4 @@ Stable app version updates only that app in the current release. Otherwise, it s
 
 ## License
 
-Builder and local modifications: GPL-3.0 (see [LICENSE](LICENSE)). Upstream Morphe code retains its own GPL-3.0 and additional terms (see [NOTICE](NOTICE)). Google's applications are not licensed by this repository. Earlier license grants are unaffected; see [LICENSE-MIT](LICENSE-MIT) and Git history.
+Builder and local modifications: GPL-3.0 (see [LICENSE](LICENSE)). Upstream Morphe code retains its own GPL-3.0 and additional terms (see [NOTICE](NOTICE)). Google's applications are not licensed by this repository. Earlier license grants are unaffected; historical notices are retained in [NOTICE](NOTICE) and Git history.
