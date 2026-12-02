@@ -92,7 +92,12 @@ class RewriteUpdaterDex {
         if ((hasHook && hooks != 1) || (hasSettings && defaults != 1))
             throw new IllegalStateException("Unexpected upstream update hooks/defaults: " + hooks + "/" + defaults);
         if (hasHook) for (ClassDef c : read(args[1]).getClasses()) pool.internClass(c);
-        try (var store = new FileDataStore(new File(args[2]))) { pool.writeTo(store); }
+        var store = new FileDataStore(new File(args[2]));
+        try {
+            pool.writeTo(store);
+        } finally {
+            store.close();
+        }
         System.out.println("hooks=" + hooks + " defaults=" + defaults);
     }
 }
