@@ -56,3 +56,7 @@ Stable app version updates only that app in the current release. Otherwise, it s
 [Morphe patches (upstream)](https://github.com/MorpheApp/morphe-patches/releases/latest) · [GitHub Releases](../../releases)
 
 > **Branding:** Youtobe Patched is the project/release name. Original package names, signing identity and launcher icons remain unchanged for CorePatch compatibility. Release tags `morphe-*` are preserved for version-history compatibility.
+
+## License
+
+Builder and local modifications: GPL-3.0 (see [LICENSE](LICENSE)). Upstream Morphe code retains its own GPL-3.0 and additional terms (see [NOTICE](NOTICE)). Google's applications are not licensed by this repository. Earlier license grants are unaffected; see [LICENSE-MIT](LICENSE-MIT) and Git history.
