@@ -98,7 +98,7 @@ jobs:
   build:
     name: Build Youtobe Patched ${{ matrix.app }}
     needs: check
-    if: needs.check.outputs.should_build == 'true'
+    if: ${{ always() && !cancelled() && needs.check.result == 'success' && needs.check.outputs.should_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -172,6 +172,10 @@ jobs:
             urls=("$SOURCE_URL")
             if [[ "$APP" == youtube-music && "$TARGET_VERSION" == 9.30.53 ]]; then
               urls=("https://www.apkmirror.com/apk/google-inc/youtube-music/youtube-music-9-30-53-release/youtube-music-9-30-53-4-android-apk-download/" "${urls[@]}")
+            fi
+            if [[ "$APP" == youtube-music ]]; then
+              # Alternate canonical APKMirror developer slug; verification remains mandatory.
+              urls+=("${SOURCE_URL/\/google-inc\//\/google-llc\/}")
             fi
             fallback="$FALLBACK_URL"
             if [[ -n "$fallback" ]]; then

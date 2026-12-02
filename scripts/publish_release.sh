@@ -21,7 +21,8 @@ if (( ${#infos[@]} == 0 )); then
   if [[ "$RELEASE_MODE" == update_existing ]]; then
     gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false
   fi
-  exit 0
+  echo "::error::Build was planned but produced no verified APKs."
+  exit 1
 fi
 read_value() { sed -n "s/^${1}=//p" "$2" | head -n 1; }
 declare -A seen=()
