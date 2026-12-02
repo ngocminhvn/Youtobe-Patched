@@ -8,7 +8,7 @@ from asset_naming import current_asset
 APPS = (("youtube", "YouTube"), ("youtube-music", "YouTube Music"))
 
 
-def plan_updates(metadata: dict, release: dict) -> dict:
+def plan_updates(metadata: dict, release: dict, force_rebuild=False) -> dict:
     tag = metadata.get("patchesTag")
     if not isinstance(tag, str) or not tag.startswith("v") or not tag[1:]:
         raise ValueError("Invalid or missing Morphe patches tag")
@@ -28,7 +28,7 @@ def plan_updates(metadata: dict, release: dict) -> dict:
     assets = {a.get("name", "") for a in release.get("assets", [])} if not new_release else set()
     changed = [
         key for key, _ in APPS
-        if new_release or not any(
+        if force_rebuild or new_release or not any(
             current_asset(name, key, targets[key], patch) for name in assets
         )
     ]
@@ -66,10 +66,12 @@ def main() -> int:
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--force-rebuild", action="store_true")
     args = parser.parse_args()
     p = plan_updates(
         json.loads(args.metadata.read_text(encoding="utf-8")),
         json.loads(args.release.read_text(encoding="utf-8")),
+        force_rebuild=args.force_rebuild,
     )
     with args.output.open("a", encoding="utf-8") as output:
         for key, value in p.items():

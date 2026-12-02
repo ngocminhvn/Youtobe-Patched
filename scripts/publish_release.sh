@@ -18,9 +18,7 @@ num="$(jq -er 'length' <<< "$EXPECTED_APPS_JSON")"
   { echo "Unexpected number of build artifacts: ${#infos[@]} (planned $num)" >&2; exit 3; }
 if (( ${#infos[@]} == 0 )); then
   echo "No verified APK artifact to publish. Failed apps will be retried on the next check."
-  if [[ "$RELEASE_MODE" == update_existing ]]; then
-    gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false
-  fi
+  # A failed forced rebuild must not demote an already complete release.
   echo "::error::Build was planned but produced no verified APKs."
   exit 1
 fi

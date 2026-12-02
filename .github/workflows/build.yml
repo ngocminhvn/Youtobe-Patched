@@ -6,6 +6,11 @@ on:
     # 09:13 GMT+7 = 02:13 UTC, once daily.
     - cron: '13 2 * * *'
   workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: Rebuild both current Stable APKs
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -91,7 +96,11 @@ jobs:
               exit 1
               ;;
           esac
-          python3 scripts/plan_updates.py \
+          force=()
+          if [[ "${{ inputs.force_rebuild || (github.event_name == 'push' && contains(github.event.head_commit.message, '[rebuild-stable]')) }}" == true ]]; then
+            force+=(--force-rebuild)
+          fi
+          python3 scripts/plan_updates.py "${force[@]}" \
             --metadata /tmp/supported.json --release /tmp/release.json \
             --output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
@@ -307,3 +316,27 @@ jobs:
           EXPECTED_PATCHES_TAG: ${{ needs.check.outputs.patches_tag }}
           EXPECTED_RELEASE_TAG: ${{ needs.check.outputs.release_tag }}
         run: bash scripts/publish_release.sh
+
+  sync_readme:
+    name: Sync published Stable versions in README
+    needs: [check, publish]
+    if: ${{ always() && !cancelled() && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Refresh README from complete Latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > /tmp/latest.json
+          python3 scripts/update_readme.py --json /tmp/latest.json
+          if ! git diff --quiet -- README.md; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add README.md
+            git commit -m 'docs: sync published Stable versions'
+            git push origin HEAD:main
+          fi

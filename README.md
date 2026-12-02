@@ -2,14 +2,18 @@
 
 **Youtobe Patched** builds **YouTube** and **YouTube Music** for CorePatch ROMs using upstream Morphe patches.
 
-## Latest verified Stable targets (3 November 2026)
+<!-- latest-stable:start -->
+## Latest published Stable release
 
-- Upstream Morphe patches: **v2.0.0**
+- Morphe patches: **v2.4.0**
 
-| App | Stable / recommended | minSdk | Default patches |
-|---|---:|---:|---:|
-| YouTube | **21.30.216** | — | — |
-| YouTube Music | **9.30.53** | — | — |
+| App | Published version |
+|---|---:|
+| YouTube | **21.30.216** |
+| YouTube Music | **9.30.53** |
+
+[Download latest release](../../releases/latest)
+<!-- latest-stable:end -->
 
 See **[SUPPORTED.md](SUPPORTED.md)** for the complete stable + experimental compatibility matrix.
 
@@ -18,6 +22,7 @@ See **[SUPPORTED.md](SUPPORTED.md)** for the complete stable + experimental comp
 - Original package name is preserved.
 - Original signing certificate identity is preserved for CorePatch ROMs.
 - Original launcher icon is preserved.
+- The patched settings section is named **Youtobe Patched** (based on Morphe).
 - GmsCore support is disabled.
 - Clone app is disabled.
 - Spoof signature is disabled.
@@ -39,10 +44,6 @@ APK filenames use Vietnam build date in `DDMMYY` format, with no `NeedCorePatch`
 - `YouTube-<version>-patch-<patch>-DDMMYY.apk`
 - `YouTube-Music-<version>-patch-<patch>-DDMMYY.apk`
 
-Examples:
-- YouTube: `YouTube-21.30.216-patch-2.0.0-031126.apk`
-- YouTube Music: `YouTube-Music-9.30.53-patch-2.0.0-031126.apk`
-
 The workflow checks Morphe's supported Stable targets once per day (09:13 Vietnam time).
 A new Morphe patch version publishes successfully built Stable APKs. A newer supported
 Stable app version updates only that app in the current release. Otherwise, it stops after the check.
@@ -52,6 +53,6 @@ Stable app version updates only that app in the current release. Otherwise, it s
 - 🟢 **Stable** — recommended target.
 - 🧪 **Experimental** — supported upstream, but not the recommended stable target.
 
-[Morphe patches (upstream)](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.0.0) · [GitHub Releases](../../releases)
+[Morphe patches (upstream)](https://github.com/MorpheApp/morphe-patches/releases/latest) · [GitHub Releases](../../releases)
 
 > **Branding:** Youtobe Patched is the project/release name. Original package names, signing identity and launcher icons remain unchanged for CorePatch compatibility. Release tags `morphe-*` are preserved for version-history compatibility.

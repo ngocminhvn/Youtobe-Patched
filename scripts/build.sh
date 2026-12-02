@@ -140,6 +140,11 @@ verify_digest() {
 verify_digest "$DESKTOP_DIGEST" "$MORPHE_JAR"
 verify_digest "$PATCHES_DIGEST" "$PATCHES_MPP"
 
+# Derive a local bundle only after validating the unmodified upstream digest.
+BRANDED_MPP="$WORK_DIR/tools/patches-branded.mpp"
+python3 "$ROOT_DIR/scripts/brand_settings.py" "$PATCHES_MPP" "$BRANDED_MPP"
+PATCHES_MPP="$BRANDED_MPP"
+
 python3 "$ROOT_DIR/scripts/update_supported.py" \
   --tag "$PATCHES_TAG" \
   --app "$APP" \
