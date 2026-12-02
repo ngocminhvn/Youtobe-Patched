@@ -42,18 +42,20 @@ for info in "${infos[@]}"; do
   checksum="$(read_value APK_SHA256 "$info")"
   echo "$checksum  $apk" | sha256sum -c - >/dev/null ||
     { echo "APK hash mismatch $apk" >&2; exit 3; }
-  revision="$(read_value BUILD_REVISION "$info")"
-  if [[ "$revision" =~ ^[0-9]+\.[0-9]+$ ]]; then
-    apks+=("$apk#build:$revision")
-  else
-    apks+=("$apk")
-  fi
+  apks+=("$apk")
 done
 for app in $(jq -r '.[]' <<< "$EXPECTED_APPS_JSON"); do
   [[ -n "${seen[$app]:-}" ]] ||
     echo "::warning::Planned app $app did not produce an APK; will retry on the next check."
 done
 
+previous="$(mktemp)"
+trap 'rm -f "$previous"' EXIT
+if [[ "$RELEASE_MODE" == update_existing ]]; then
+  gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$previous"
+else
+  echo '{}' > "$previous"
+fi
 if [[ "$RELEASE_MODE" == "new_release" ]]; then
   if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
     echo "Release already exists - refuse to overwrite" >&2
@@ -69,10 +71,7 @@ else
     app="$(read_value APP_KEY "$info")"
     apk="$(dirname "$info")/$(read_value OUTPUT_APK "$info")"
     keep="$(basename "$apk")"
-    revision="$(read_value BUILD_REVISION "$info")"
-    upload="$apk"
-    if [[ "$revision" =~ ^[0-9]+\.[0-9]+$ ]]; then upload="$apk#build:$revision"; fi
-    gh release upload "$tag" "$upload" --repo "$GITHUB_REPOSITORY" --clobber
+    gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
     mapfile -t names < <(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
       --json assets --jq '.assets[].name')
     for old in "${names[@]}"; do
@@ -112,7 +111,8 @@ notes="$(mktemp)"
   fi
 } > "$notes"
 release_json="$(mktemp)"
-gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets,tagName > "$release_json"
+gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$release_json"
+python3 scripts/release_revisions.py "$previous" "$release_json" "${infos[@]}" >> "$notes"
 if python3 - "$release_json" "$EXPECTED_TARGETS_JSON" "$EXPECTED_PATCHES_TAG" <<'PY'
 import json, sys
 sys.path.insert(0, "scripts")
@@ -128,10 +128,12 @@ then
 else
   flags=(--prerelease --latest=false)
 fi
-rm -f "$release_json"
 gh release edit "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
   --title "Youtobe Patched $EXPECTED_PATCHES_TAG" --notes-file "$notes"
-rm -f "$notes"
+while IFS= read -r id; do
+  gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$id" -f label="" >/dev/null
+done < <(jq -r '.assets[] | select((.name | endswith(".apk")) and ((.label // "") | startswith("build:"))) | .id' "$release_json")
+rm -f "$notes" "$release_json"
 echo "Published ${#apks[@]} Youtobe Patched APK(s) to $tag; mode=$RELEASE_MODE"
 {
  echo "## Youtobe Patched — Published"

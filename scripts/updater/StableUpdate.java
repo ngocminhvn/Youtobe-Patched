@@ -105,124 +105,40 @@ public final class StableUpdate {
         }
     }
 
-    public static void openAbout(Context context, Handler handler, Runnable pending, ProgressDialog progress) {
-        new Handler(Looper.getMainLooper()).post(() -> {
-            if (handler != null && pending != null) handler.removeCallbacks(pending);
-            if (progress != null && progress.isShowing()) progress.dismiss();
-            Activity activity = activityOf(context);
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-            showAbout(context, activity);
-        });
+    private static final String TOGGLE = "https://youtobe-patched.invalid/auto-update";
+
+    public static String augmentAbout(String html, android.preference.Preference pref) {
+        try {
+            String marker = "<div class=\"section\"><div class=\"group-label\">";
+            int i = html.indexOf(marker);
+            if (i < 0) return html;
+            boolean on = autoEnabled(pref.getContext());
+            String section = "<div class=\"section\"><div class=\"group-label\" style=\"text-align:center\">Builder</div>"
+                + "<div class=\"settings-group\"><a class=\"settings-item\" href=\"" + ROOT + "\">"
+                + "<span class=\"item-icon\"><svg viewBox=\"0 0 24 24\"><path d=\"M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z\"/></svg></span>"
+                + "<span class=\"item-text\"><span class=\"item-title\">ngocminhvn/Youtobe-Patched</span></span><span>&#8250;</span></a>"
+                + "<a id=\"yp-auto\" class=\"settings-item\" role=\"switch\" aria-checked=\"" + on + "\" href=\"" + TOGGLE + "\">"
+                + "<span class=\"item-text\"><span class=\"item-title\">Automatically check for updates</span></span>"
+                + "<span class=\"item-icon\"><svg viewBox=\"0 0 44 26\" style=\"width:44px;height:26px\">"
+                + "<rect id=\"yp-track\" x=\"1\" y=\"1\" width=\"42\" height=\"24\" rx=\"12\" opacity=\"" + (on ? "1" : ".35") + "\"/>"
+                + "<circle id=\"yp-thumb\" cx=\"" + (on ? "31" : "13") + "\" cy=\"13\" r=\"9\" fill=\"white\"/>"
+                + "</svg></span></a></div></div>";
+            return html.substring(0,i) + section + html.substring(i);
+        } catch (Exception ex) { Log.d("YoutobeUpdate", "About section unavailable", ex); return html; }
     }
 
-    private static Activity activityOf(Context context) {
-        while (context instanceof ContextWrapper) {
-            if (context instanceof Activity) return (Activity) context;
-            Context base = ((ContextWrapper) context).getBaseContext();
-            if (base == context) break;
-            context = base;
-        }
-        return null;
-    }
-
-    private static int dp(Context context, int value) {
-        return Math.round(value * context.getResources().getDisplayMetrics().density);
-    }
-
-    private static TextView label(Context context, LinearLayout parent, String text, int sp, boolean centered) {
-        TextView view = new TextView(context);
-        view.setText(text);
-        view.setTextSize(sp);
-        view.setPadding(0, dp(context, 6), 0, dp(context, 6));
-        if (centered) view.setGravity(Gravity.CENTER);
-        parent.addView(view);
-        return view;
-    }
-
-    private static Button button(Context context, LinearLayout parent, String text, Runnable action) {
-        Button button = new Button(context);
-        button.setText(text);
-        button.setAllCaps(false);
-        button.setOnClickListener(v -> action.run());
-        parent.addView(button);
-        return button;
-    }
-
-    private static void openLink(Context context, String url) {
-        try { context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-        catch (Exception ex) { Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show(); }
-    }
-
-    private static void showAbout(Context context, Activity activity) {
-        ScrollView scroll = new ScrollView(context);
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 16));
-        scroll.addView(content);
-        ImageView logo = new ImageView(context);
-        logo.setImageDrawable(context.getApplicationInfo().loadIcon(context.getPackageManager()));
-        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(context, 76), dp(context, 76));
-        logoParams.gravity = Gravity.CENTER;
-        content.addView(logo, logoParams);
-        label(context, content, "Youtobe Patched", 24, true);
-        label(context, content, "Powered by Morphe", 14, true);
-        label(context, content, APP.replace('-', ' ') + "  " + APP_VERSION, 17, false);
-        label(context, content, "Patch version  " + PATCH, 16, false);
-        label(context, content, "Build date  " + DATE.substring(0, 2) + "/" + DATE.substring(2, 4) + "/20" + DATE.substring(4), 16, false);
-        TextView status = label(context, content, "Check for Stable updates", 16, true);
-        Button download = new Button(context);
-        download.setText("Download update");
-        download.setAllCaps(false);
-        download.setVisibility(android.view.View.GONE);
-        content.addView(download);
-        Switch auto = new Switch(context);
-        auto.setText("Automatically check for updates");
-        auto.setChecked(autoEnabled(context));
-        auto.setPadding(0, dp(context, 12), 0, dp(context, 12));
-        auto.setOnCheckedChangeListener((v, checked) -> setAutoEnabled(context, checked));
-        content.addView(auto);
-        label(context, content, "When opening the app (at most once per day)", 13, false);
-        label(context, content, "Links", 19, true);
-        button(context, content, "GitHub", () -> openLink(context, ROOT));
-        button(context, content, "Latest Stable release", () -> openLink(context, ROOT + "/releases/latest"));
-        button(context, content, "Morphe — upstream project", () -> openLink(context, "https://github.com/MorpheApp/morphe-patches"));
-        button(context, content, "License and notices", () -> openLink(context, ROOT + "/blob/main/NOTICE"));
-        AlertDialog dialog = new AlertDialog.Builder(context).setView(scroll).setPositiveButton("Close", null).create();
-        Button check = new Button(context);
-        check.setText("Check for updates");
-        check.setAllCaps(false);
-        content.addView(check, content.indexOfChild(download));
-        java.util.function.Consumer<String[]> render = info -> {
-            if (!dialog.isShowing()) return;
-            status.setText(info == null ? "No newer compatible Stable release" :
-                    "Update available: " + info[0] + " / " + info[1]);
-            download.setVisibility(info == null ? android.view.View.GONE : android.view.View.VISIBLE);
-            if (info != null) download.setOnClickListener(v -> openLink(context, info[3]));
-        };
-        check.setOnClickListener(v -> {
-            check.setEnabled(false);
-            download.setVisibility(android.view.View.GONE);
-            status.setText("Checking…");
-            new Thread(() -> {
-                try {
-                    String[] info = refresh(true);
-                    activity.runOnUiThread(() -> { if (dialog.isShowing()) { render.accept(info); check.setEnabled(true); } });
-                } catch (Exception ex) {
-                    activity.runOnUiThread(() -> {
-                        if (dialog.isShowing()) {
-                            status.setText("Unable to check for updates");
-                            check.setEnabled(true);
-                        }
-                    });
-                }
-            }, "YoutobeManualCheck").start();
-        });
-        dialog.show();
-        if (cachedKnown && android.os.SystemClock.elapsedRealtime() - cachedAt < DAY) {
-            render.accept(cachedUpdate);
-        } else if (auto.isChecked()) {
-            check.performClick();
-        }
+    public static boolean handleAboutLink(android.webkit.WebView view, android.webkit.WebResourceRequest request) {
+        if (!TOGGLE.equals(request.getUrl().toString())) return false;
+        try {
+            Context c = view.getContext();
+            boolean on = !autoEnabled(c);
+            setAutoEnabled(c, on);
+            view.evaluateJavascript("(function(){document.getElementById('yp-auto').setAttribute('aria-checked','"
+                + on + "');document.getElementById('yp-track').setAttribute('opacity','"
+                + (on ? "1" : ".35") + "');document.getElementById('yp-thumb').setAttribute('cx','"
+                + (on ? "31" : "13") + "');})()", null);
+        } catch (Exception ex) { Log.d("YoutobeUpdate", "Toggle unavailable", ex); }
+        return true;
     }
 
     private static JSONObject fetch(String url) throws Exception {
@@ -277,6 +193,9 @@ public final class StableUpdate {
             if (!APP.equals(m.group(1))) continue;
             String version = m.group(2), date = m.group(3), label = asset.optString("label");
             String revision = label.matches("build:\\d+\\.\\d+") ? label.substring(6) : "0.0";
+            Matcher metadata = Pattern.compile("<!-- youtobe-build:" + Pattern.quote(name)
+                + "=(\\d+\\.\\d+) -->").matcher(release.optString("body"));
+            if (metadata.find()) revision = metadata.group(1);
             int p = versionCompare(patch, PATCH), a = versionCompare(version, APP_VERSION);
             // Never offer an app or patch downgrade.
             if (p < 0 || a < 0) continue;

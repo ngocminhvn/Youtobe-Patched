@@ -17,7 +17,7 @@ def run(*args):
 
 def validate_extensions(patched):
     required = {"extensions/shared.mpe", "extensions/shared-youtube.mpe"}
-    if set(patched) != required or any(counts != (1, 1, 1) for counts in patched.values()):
+    if set(patched) != required or any(counts != (1, 1, 1, 1) for counts in patched.values()):
         raise ValueError(f"Unexpected update/about extension layout: {patched}")
 
 
@@ -69,7 +69,7 @@ def main():
                     output_dex.unlink(missing_ok=True)
                     result = run("java", "-cp", cp, "RewriteUpdaterDex", input_dex, dexdir / "classes.dex", output_dex)
                     if output_dex.exists():
-                        match = re.search(r"hooks=(\d+) defaults=(\d+) about=(\d+)", result)
+                        match = re.search(r"hooks=(\d+) defaults=(\d+) about=(\d+) links=(\d+)", result)
                         if not match:
                             raise ValueError("Missing hook result")
                         patched[entry.filename] = tuple(map(int, match.groups()))
