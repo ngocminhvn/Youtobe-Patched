@@ -1,37 +1,43 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from verify_original import IDENTITIES, validate_signer
+from verify_original import APP_CERTS, validate_signer, verify_signatures
 
 
 class VerifyOriginalSignerTests(unittest.TestCase):
-    pin = IDENTITIES["youtube-music"][1]
-    other = "0" * 64
+    allowed = APP_CERTS["youtube-music"]
+    pin = sorted(allowed)[0]
 
-    def test_numbered_signer(self):
-        validate_signer(f"Signer #1 certificate SHA-256 digest: {self.pin}", self.pin)
+    def test_single_verified_signer(self):
+        validate_signer(self.pin + "\n", self.allowed)
 
-    def test_sdk_range_signer_and_duplicate_identity(self):
-        validate_signer(
-            f"Signer (minSdkVersion=26, maxSdkVersion=32) certificate SHA-256 digest: {self.pin}\n"
-            f"Signer (minSdkVersion=33, maxSdkVersion=37) certificate SHA-256 digest: {self.pin.upper()} ",
-            self.pin,
-        )
+    def test_known_rotated_signers(self):
+        validate_signer("\n".join(sorted(self.allowed)), self.allowed)
 
     def test_unknown_signer_rejected(self):
         with self.assertRaisesRegex(ValueError, "observed="):
-            validate_signer(
-                f"Signer #1 certificate SHA-256 digest: {self.pin}\n"
-                f"Signer (minSdkVersion=33, maxSdkVersion=37) certificate SHA-256 digest: {self.other}",
-                self.pin,
-            )
+            validate_signer(self.pin + "\n" + "0" * 64, self.allowed)
 
-    def test_missing_signer_rejected(self):
-        with self.assertRaises(ValueError):
-            validate_signer(f"Source Stamp certificate SHA-256 digest: {self.pin}", self.pin)
+    def test_empty_or_malformed_output_rejected(self):
+        for output in ("", "not a digest", "Source Stamp: " + self.pin):
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                validate_signer(output, self.allowed)
 
-    def test_malformed_signer_rejected(self):
+    def test_other_app_signer_rejected(self):
         with self.assertRaises(ValueError):
-            validate_signer("Signer #1 certificate SHA-256 digest: invalid", self.pin)
+            validate_signer(next(iter(APP_CERTS["youtube"])), self.allowed)
+
+    def test_crypto_failure_never_falls_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "lib").mkdir()
+            (root / "lib" / "apksigner.jar").touch()
+            with patch("verify_original.shutil.which", return_value=str(root / "apksigner")), \
+                 patch("verify_original.subprocess.check_output", side_effect=subprocess.CalledProcessError(1, "java")):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    verify_signatures("youtube-music", "bad.apk")
