@@ -5,12 +5,12 @@
 <!-- latest-stable:start -->
 ## Latest published Stable release
 
-- Morphe patches: **v2.4.0**
+- Morphe patches: **v2.5.0**
 
 | App | Published version |
 |---|---:|
-| YouTube | **21.30.216** |
-| YouTube Music | **9.30.53** |
+| YouTube | **21.35.448** |
+| YouTube Music | **9.35.54** |
 
 [Download latest release](../../releases/latest)
 <!-- latest-stable:end -->
