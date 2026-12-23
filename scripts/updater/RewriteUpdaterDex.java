@@ -82,7 +82,10 @@ class RewriteUpdaterDex {
                     methods.add(rename(m, original));
                     var orig = new ImmutableMethodReference(ABOUT,original,ABOUT_ARGS,STRING);
                     var augment = new ImmutableMethodReference(UPDATE,"augmentAbout",List.of(STRING,"Landroid/preference/Preference;"),STRING);
+                    var version = new ImmutableMethodReference(UPDATE,"aboutVersion",List.of(),STRING);
                     var body = new ImmutableMethodImplementation(4,List.of(
+                        new ImmutableInstruction35c(Opcode.INVOKE_STATIC,0,0,0,0,0,0,version),
+                        new ImmutableInstruction11x(Opcode.MOVE_RESULT_OBJECT,3),
                         new ImmutableInstruction35c(Opcode.INVOKE_DIRECT,3,1,2,3,0,0,orig),
                         new ImmutableInstruction11x(Opcode.MOVE_RESULT_OBJECT,0),
                         new ImmutableInstruction35c(Opcode.INVOKE_STATIC,2,0,1,0,0,0,augment),

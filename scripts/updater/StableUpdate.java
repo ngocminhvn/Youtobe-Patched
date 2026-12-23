@@ -144,34 +144,34 @@ public final class StableUpdate {
 
     private static final String TOGGLE = "https://youtobe-patched.invalid/auto-update";
 
+    // Feed the original Morphe renderer its three native states.
+    public static String aboutVersion() {
+        String[] latest = aboutState();
+        if (latest == null) return null;
+        if (latest == CURRENT) return PATCH;
+        if (!PATCH.equals(latest[1])) return latest[1];
+        // A rebuild must remain distinguishable from the installed patch.
+        return PATCH + " · " + (APP_VERSION.equals(latest[0]) ? ("0.0".equals(latest[7]) ? latest[2] : "#" + latest[7]) : latest[0]);
+    }
+
     public static String augmentAbout(String html, android.preference.Preference pref) {
         try {
+            // Keep Morphe's translated labels, status layout, icon and button.
+            String hint = "<div class=\"version-hint\">";
+            int start = html.indexOf(hint);
+            if (start >= 0) {
+                start += hint.length();
+                int end = html.indexOf("</div>", start);
+                if (end >= 0) html = html.substring(0, start)
+                        + (vi() ? "Tải APK mới nhất để cập nhật ứng dụng." : "Download the latest APK to update the app.")
+                        + html.substring(end);
+            }
+            html = html.replace("href=\"https://morphe.software/manager/\"", "href=\"" + DOWNLOAD + "\"");
             String marker = "<div class=\"section\"><div class=\"group-label\">";
             int i = html.indexOf(marker);
             if (i < 0) return html;
-            // Replace only the Morphe status row. Rebuilds can share the same patch version.
-            int cardEnd = html.lastIndexOf("</div></div>", i);
-            int status = html.indexOf("<div class=\"version-status");
-            if (cardEnd >= 0 && (status < 0 || status < cardEnd)) {
-                String[] latest = aboutState();
-                String row = "";
-                if (latest == CURRENT) {
-                    // Keep Morphe's localized status when its version agrees with ours.
-                    row = status >= 0 && html.startsWith("<div class=\"version-status\">", status)
-                            ? html.substring(status, cardEnd)
-                            : "<div class=\"version-status\">" + (vi() ? "Đã cập nhật" : "Up to date") + "</div>";
-                } else if (latest != null) {
-                    String label = (vi() ? "Đã có bản cập nhật: " : "Update available: ") + latest[1];
-                    row = "<div class=\"version-status update\"><div class=\"version-status-text\">" + label
-                            + "<div class=\"version-hint\">" + APP + " " + latest[0]
-                            + "</div></div><a class=\"update-button\" href=\"" + DOWNLOAD + "\">"
-                            + (vi() ? "Cập nhật" : "Update") + "</a></div>";
-                }
-                html = html.substring(0, status < 0 ? cardEnd : status) + row + html.substring(cardEnd);
-                i = html.indexOf(marker);
-            }
             boolean on = autoEnabled(pref.getContext());
-            String section = "<div class=\"section\"><div class=\"group-label\" style=\"text-align:center\">Builder</div>"
+            String section = "<div class=\"section\"><div class=\"group-label\">Builder</div>"
                 + "<div class=\"settings-group\"><a class=\"settings-item\" href=\"" + ROOT + "\">"
                 + "<span class=\"item-icon\"><svg viewBox=\"0 0 24 24\"><path d=\"M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z\"/></svg></span>"
                 + "<span class=\"item-text\"><span class=\"item-title\">ngocminhvn/Youtobe-Patched</span></span><span>&#8250;</span></a>"
@@ -281,7 +281,7 @@ public final class StableUpdate {
             }
             if (selected != null) throw new IllegalStateException("Ambiguous Stable assets");
             selected = new String[]{version, patch, date, ROOT + "/releases/download/" + tag + "/" + name,
-                    name, asset.optString("size"), asset.optString("digest")};
+                    name, asset.optString("size"), asset.optString("digest"), revision};
         }
         if (yt != 1 || music != 1) throw new IllegalStateException("Incomplete or ambiguous Stable release");
         return selected;
