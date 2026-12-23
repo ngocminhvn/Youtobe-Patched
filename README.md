@@ -5,7 +5,7 @@
 <!-- latest-stable:start -->
 ## Latest published Stable release
 
-- Morphe patches: **v2.5.0**
+- Morphe patches: **v2.7.0**
 
 | App | Published version |
 |---|---:|
