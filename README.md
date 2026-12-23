@@ -36,7 +36,9 @@ The Play Store update-blocking patch is not effective when the app is installed 
 
 ## In-app Stable updates
 
-The existing patch update notice checks this project's GitHub Releases when the app opens (at most once every 24 hours per app). It checks only a complete Stable release and offers the matching APK, including rebuilds with the same app and patch versions. The update button opens the APK download; installation is manual. No background service, automatic download or MicroG is required. The original Morphe About page is preserved with a Builder section linking this repository and an automatic-update switch. The new controls use English; original translations remain intact. The existing update-notice setting shares the same preference; Dev is treated as Stable only.
+With automatic checks enabled, each foreground session checks this repository's latest complete Stable release. Rebuilds on the same day are compared by build revision. The About update button resolves the latest APK for the current app directly, even when automatic checks are off.
+
+The update dialog offers a direct GitHub download or a cancellable in-app download on Android 10+. The latter checks the release size and SHA-256 before publishing the file to Downloads. Android handles installation with user confirmation. If the app cannot request installation, open the saved APK in Downloads. Older Android versions use the direct download link.
 
 ## Release output
 
