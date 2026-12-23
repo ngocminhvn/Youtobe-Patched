@@ -38,6 +38,8 @@ public final class StableUpdate {
     private static final String REVISION = "@@REVISION@@";
     private static final AtomicBoolean RUNNING = new AtomicBoolean();
     private static final AtomicBoolean DOWNLOADING = new AtomicBoolean();
+    // null = unknown, empty = checked and current, otherwise a newer APK.
+    private static final String[] CURRENT = new String[0];
     private static volatile String[] cachedUpdate;
     private static final String PREF_KEY = "morphe_patches_update_notice";
 
@@ -83,7 +85,8 @@ public final class StableUpdate {
 
 
     private static void checkLatest(Activity activity) {
-        if (!autoEnabled(activity) || !RUNNING.compareAndSet(false, true)) return;
+        if (!autoEnabled(activity)) { cachedUpdate = null; return; }
+        if (!RUNNING.compareAndSet(false, true)) return;
         new Thread(() -> {
             try {
                 String[] info = refresh();
@@ -119,7 +122,24 @@ public final class StableUpdate {
     }
 
     private static synchronized String[] refresh() throws Exception {
-        return cachedUpdate = findUpdate(fetch(API));
+        cachedUpdate = null;
+        String[] update = findUpdate(fetch(API));
+        cachedUpdate = update == null ? CURRENT : update;
+        return update;
+    }
+
+    private static synchronized void checkAboutIfUnknown() {
+        if (cachedUpdate != null) return;
+        try { refresh(); }
+        catch (Exception ex) { Log.d("YoutobeUpdate", "About check unavailable", ex); }
+    }
+
+    private static String[] aboutState() {
+        if (cachedUpdate == null) {
+            if (Looper.myLooper() != Looper.getMainLooper()) checkAboutIfUnknown();
+            else if (!RUNNING.get()) new Thread(StableUpdate::checkAboutIfUnknown, "YoutobeAboutCheck").start();
+        }
+        return cachedUpdate;
     }
 
     private static final String TOGGLE = "https://youtobe-patched.invalid/auto-update";
@@ -133,13 +153,20 @@ public final class StableUpdate {
             int cardEnd = html.lastIndexOf("</div></div>", i);
             int status = html.indexOf("<div class=\"version-status");
             if (cardEnd >= 0 && (status < 0 || status < cardEnd)) {
-                String[] latest = cachedUpdate;
-                String label = latest == null ? (vi() ? "Bản Stable" : "Stable release")
-                        : (vi() ? "Có bản mới: " : "Available: ") + latest[0] + " / " + latest[1];
-                String row = "<div class=\"version-status update\"><div class=\"version-status-text\">" + label
-                        + "<div class=\"version-hint\">" + (vi() ? "Tải APK trực tiếp" : "Direct APK download")
-                        + "</div></div><a class=\"update-button\" href=\"" + DOWNLOAD + "\">"
-                        + (vi() ? "Cập nhật" : "Update") + "</a></div>";
+                String[] latest = aboutState();
+                String row = "";
+                if (latest == CURRENT) {
+                    // Keep Morphe's localized status when its version agrees with ours.
+                    row = status >= 0 && html.startsWith("<div class=\"version-status\">", status)
+                            ? html.substring(status, cardEnd)
+                            : "<div class=\"version-status\">" + (vi() ? "Đã cập nhật" : "Up to date") + "</div>";
+                } else if (latest != null) {
+                    String label = (vi() ? "Đã có bản cập nhật: " : "Update available: ") + latest[1];
+                    row = "<div class=\"version-status update\"><div class=\"version-status-text\">" + label
+                            + "<div class=\"version-hint\">" + APP + " " + latest[0]
+                            + "</div></div><a class=\"update-button\" href=\"" + DOWNLOAD + "\">"
+                            + (vi() ? "Cập nhật" : "Update") + "</a></div>";
+                }
                 html = html.substring(0, status < 0 ? cardEnd : status) + row + html.substring(cardEnd);
                 i = html.indexOf(marker);
             }
@@ -166,8 +193,9 @@ public final class StableUpdate {
             if (!MANUAL.compareAndSet(false, true)) return true;
             new Thread(() -> {
                 try {
-                    String[] info = select(fetch(API), false);
-                    MAIN.post(() -> openLink(context, info[3]));
+                    String[] info = refresh();
+                    if (info == null) MAIN.post(() -> toast(context, vi() ? "Đã cập nhật" : "Up to date"));
+                    else MAIN.post(() -> openLink(context, info[3]));
                 } catch (Exception ex) {
                     MAIN.post(() -> toast(context, vi() ? "Không lấy được APK mới nhất" : "Latest APK unavailable"));
                 } finally { MANUAL.set(false); }
@@ -223,10 +251,6 @@ public final class StableUpdate {
     }
 
     static String[] findUpdate(JSONObject release) throws Exception {
-        return select(release, true);
-    }
-
-    static String[] select(JSONObject release, boolean newerOnly) throws Exception {
         if (release.optBoolean("draft") || release.optBoolean("prerelease")) throw new IllegalStateException("Not a Stable release");
         String tag = release.optString("tag_name");
         if (!tag.matches("morphe-\\d+(?:\\.\\d+)+")) throw new IllegalStateException("Invalid Stable tag");
@@ -251,7 +275,7 @@ public final class StableUpdate {
             int p = versionCompare(patch, PATCH), a = versionCompare(version, APP_VERSION);
             // Never offer an app or patch downgrade.
             if (p < 0 || a < 0) continue;
-            if (newerOnly && p == 0 && a == 0) {
+            if (p == 0 && a == 0) {
                 int day = dateOrder(date).compareTo(dateOrder(DATE));
                 if (day < 0 || (day == 0 && versionCompare(revision, REVISION) <= 0)) continue;
             }
@@ -260,7 +284,6 @@ public final class StableUpdate {
                     name, asset.optString("size"), asset.optString("digest")};
         }
         if (yt != 1 || music != 1) throw new IllegalStateException("Incomplete or ambiguous Stable release");
-        if (!newerOnly && selected == null) throw new IllegalStateException("Older release");
         return selected;
     }
 

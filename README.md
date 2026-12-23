@@ -36,7 +36,7 @@ The Play Store update-blocking patch is not effective when the app is installed 
 
 ## In-app Stable updates
 
-With automatic checks enabled, each foreground session checks this repository's latest complete Stable release. Rebuilds on the same day are compared by build revision. The About update button resolves the latest APK for the current app directly, even when automatic checks are off.
+With automatic checks enabled, each foreground session checks this repository's latest complete Stable release. Rebuilds on the same day are compared by build revision. About only shows Update for a confirmed newer APK. It preserves the localized current status and hides the row while the result is unknown. Tapping Update rechecks the release before opening the direct download.
 
 The update dialog offers a direct GitHub download or a cancellable in-app download on Android 10+. The latter checks the release size and SHA-256 before publishing the file to Downloads. Android handles installation with user confirmation. If the app cannot request installation, open the saved APK in Downloads. Older Android versions use the direct download link.
 
