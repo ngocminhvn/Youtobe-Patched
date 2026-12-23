@@ -15,8 +15,11 @@ def run(*args):
     return subprocess.check_output([str(a) for a in args], text=True)
 
 
-def validate_extensions(patched):
-    required = {"extensions/shared.mpe", "extensions/shared-youtube.mpe"}
+def validate_extensions(patched, patch_version):
+    # Since Morphe 2.6 the updater hooks live only in the shared extension.
+    required = {"extensions/shared.mpe"}
+    if tuple(map(int, patch_version.split(".")[:2])) < (2, 6):
+        required.add("extensions/shared-youtube.mpe")
     if set(patched) != required or any(counts != (1, 1, 1, 1) for counts in patched.values()):
         raise ValueError(f"Unexpected update/about extension layout: {patched}")
 
@@ -76,10 +79,8 @@ def main():
                         data = output_dex.read_bytes()
                         print(entry.filename, result.strip())
                 modified.writestr(entry, data)
-        # Both bundled extension variants contain the shared implementation in 2.4.0.
-        # Check each independently rather than treating the second copy as a duplicate error.
         try:
-            validate_extensions(patched)
+            validate_extensions(patched, args.patch)
         except ValueError:
             args.output.unlink(missing_ok=True)
             raise
