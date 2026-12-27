@@ -58,9 +58,13 @@ class MorpheReportTests(unittest.TestCase):
         self.assertFalse(accepted(data, data["packageName"]))
 
     def test_protected_patch_is_rejected(self):
-        data = report()
-        data["appliedPatches"].append("GmsCore support")
-        self.assertFalse(accepted(data, data["packageName"]))
+        # "MicroG support" is the current upstream name (renamed from
+        # "GmsCore support" in Morphe patches v2.8.0); both must be rejected.
+        for name in ("MicroG support", "GmsCore support"):
+            with self.subTest(patch=name):
+                data = report()
+                data["appliedPatches"].append(name)
+                self.assertFalse(accepted(data, data["packageName"]))
 
     def test_failed_patch_is_rejected(self):
         data = report()

@@ -34,8 +34,11 @@ esac
 
 # These patches can alter package/signature/icon identity or move Google apps
 # away from stock Google Play Services. Keep them disabled for CorePatch ROMs.
+# Morphe patches v2.8.0 renamed "GmsCore support" to "MicroG support";
+# disabling a patch name that no longer exists is a silent no-op, so the
+# output-package guard below must stay as the fail-closed backstop.
 PROTECTED_PATCHES=(
-  "GmsCore support"
+  "MicroG support"
   "Clone app"
   "Spoof signature"
   "Custom branding"
@@ -206,6 +209,7 @@ jq -e --arg pkg "$PACKAGE_NAME" '
   and ([.stepResults[].step] | index("PATCHING") != null)
   and ([.stepResults[].step] | index("REBUILDING") != null)
   and ([.stepResults[].step] | index("SIGNING") == null)
+  and (.appliedPatches | index("MicroG support") == null)
   and (.appliedPatches | index("GmsCore support") == null)
   and (.appliedPatches | index("Clone app") == null)
   and (.appliedPatches | index("Spoof signature") == null)
@@ -232,6 +236,29 @@ fi
 
 EXPERIMENTAL="$(jq -r '.experimental' <<< "$SUPPORT_JSON")"
 MIN_SDK="$(jq -r '.minSdk' <<< "$SUPPORT_JSON")"
+
+# Independent fail-closed guard: the report's packageName is the patch
+# target, not proof of the output identity. If upstream renames a protected
+# patch again and the disable silently stops matching, the output package
+# changes (e.g. app.morphe.android.youtube) and this check fails the build
+# instead of publishing a MicroG build as a CorePatch build.
+AAPT="$(command -v aapt || true)"
+if [[ -z "$AAPT" && -n "${ANDROID_HOME:-}" ]]; then
+  AAPT="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 \
+    -name aapt -type f 2>/dev/null | sort -V | tail -1)"
+fi
+if [[ -z "$AAPT" || ! -x "$AAPT" ]]; then
+  echo "aapt not found; cannot verify output APK package" >&2
+  exit 5
+fi
+PACKAGE_LINE="$("$AAPT" dump badging "$TEMP_OUTPUT" | grep -m1 '^package: ' || true)"
+if [[ "$PACKAGE_LINE" != *"name='$PACKAGE_NAME'"* \
+   || "$PACKAGE_LINE" != *"versionName='$VERSION'"* ]]; then
+  echo "Output APK identity mismatch: expected $PACKAGE_NAME $VERSION" >&2
+  echo "aapt reported: ${PACKAGE_LINE:-<no package line>}" >&2
+  exit 5
+fi
+echo "Verified output APK package: $PACKAGE_NAME $VERSION"
 
 python3 "$ROOT_DIR/scripts/apk_sigblock.py" \
   --app "$APP" \
@@ -263,7 +290,7 @@ min_sdk=$MIN_SDK
 morphe_desktop=$DESKTOP_TAG
 morphe_patches=$PATCHES_TAG
 keep_archs=$KEEP_ARCHS
-gmscore_support=false
+microg_support=false
 clone_app=false
 spoof_signature=false
 custom_branding=false
